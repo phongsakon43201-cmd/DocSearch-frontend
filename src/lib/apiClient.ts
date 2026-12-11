@@ -129,6 +129,14 @@ export class DocSearchApiError extends Error {
   }
 }
 
+export function apiErrorMessage(error: unknown): string {
+  if (!(error instanceof DocSearchApiError)) return error instanceof Error ? error.message : "เกิดข้อผิดพลาด กรุณาลองอีกครั้ง";
+  if (error.status === 401) return "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่";
+  if (error.status === 403) return "คุณไม่มีสิทธิ์ดำเนินการนี้ กรุณาติดต่อ Owner หรือ Admin ของพื้นที่ทำงาน";
+  if (error.status === 503 && error.code === "EMBEDDER_UNAVAILABLE") return "บริการค้นหาเอกสารยังไม่พร้อมใช้งาน ระบบ GPU embedder อาจออฟไลน์ กรุณาลองอีกครั้งภายหลัง";
+  return `คำขอไม่สำเร็จ (${error.status}): ${error.code}`;
+}
+
 // ============================================================================
 // Request & Response Types (Aligned 1-to-1 with endpoints/api.py)
 // ============================================================================
@@ -145,6 +153,8 @@ export interface QuotaResponse {
   plan_type?: PlanType;
   storage_used_bytes: number;
   storage_limit_bytes: number;
+  storage_used_gb?: number;
+  storage_limit_gb?: number;
   storage_remaining_bytes?: number;
   queries_used_monthly?: number;
   query_limit_monthly?: number | null;
@@ -204,6 +214,7 @@ export interface DeleteDocumentResponse {
 
 export interface DocumentRecord {
   file_id: string;
+  project_id?: string | null;
   filename: string;
   size_bytes: number;
   file_version: number;
@@ -221,6 +232,7 @@ export interface DocumentListResponse {
 export interface ListDocumentsParams {
   limit?: number;
   offset?: number;
+  project_id?: string;
 }
 
 export interface UploadDocumentOptions {
@@ -669,6 +681,7 @@ export class DocSearchApiClient {
     const query = new URLSearchParams();
     if (params.limit !== undefined) query.set("limit", String(params.limit));
     if (params.offset !== undefined) query.set("offset", String(params.offset));
+    if (params.project_id) query.set("project_id", params.project_id);
     const suffix = query.size ? `?${query.toString()}` : "";
     const { data } = await this.requestJson<DocumentListResponse>(
       `/v1/tenants/${encodeURIComponent(tenantId)}/documents${suffix}`,

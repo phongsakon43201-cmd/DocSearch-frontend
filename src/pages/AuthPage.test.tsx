@@ -27,7 +27,7 @@ describe("AuthPage", () => {
       />,
     );
 
-    expect(screen.getByText(/session expired/i)).toBeInTheDocument();
+    expect(screen.getByText(/เซสชันหมดอายุแล้ว/i)).toBeInTheDocument();
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.getByText(dangerousMessage)).toBeInTheDocument();
   });

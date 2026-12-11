@@ -96,7 +96,7 @@ export function AuthPage({
               )}
               {sessionExpired && (
                 <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
-                  Your session expired. Please sign in again.
+                  เซสชันหมดอายุแล้ว กรุณาเข้าสู่ระบบอีกครั้ง
                   {notice ? <span className="mt-1 block">{notice}</span> : null}
                 </div>
               )}

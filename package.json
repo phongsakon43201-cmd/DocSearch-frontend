@@ -10,7 +10,8 @@
     "test": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
     "check:offline": "node scripts/check-offline-dist.mjs",
-    "check:offline:browser": "node scripts/check-browser-offline.mjs"
+    "check:offline:browser": "node scripts/check-browser-offline.mjs",
+    "test:e2e:live": "node scripts/test-e2e-live.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.6",

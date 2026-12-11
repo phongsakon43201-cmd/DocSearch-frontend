@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, Frown, LoaderCircle, RefreshCw, ThumbsDown, Trash2 } from "lucide-react";
-import type { ChatLogRecord, MemberRole } from "../../lib/apiClient";
+import { apiErrorMessage, type ChatLogRecord, type MemberRole } from "../../lib/apiClient";
 import type { WorkspaceGateway } from "../../lib/authGateway";
 import { canManageTenantSettings } from "../../lib/permissions";
 
@@ -16,7 +16,7 @@ export function ExportSettingsPanel({ gateway, tenantId, projectId, role }: { ga
   const refresh = useCallback(async () => {
     setError("");
     try { setRows((await gateway.listChatLogs(tenantId, { limit: 50, offset: 0, project_id: projectId })).chat_logs); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Chat logs could not be loaded."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
   }, [gateway, tenantId, projectId]);
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -30,20 +30,20 @@ export function ExportSettingsPanel({ gateway, tenantId, projectId, role }: { ga
       const anchor = document.createElement("a");
       anchor.href = url; anchor.download = "docsearch-chat-logs.csv"; anchor.click(); URL.revokeObjectURL(url);
       setNotice("Chat logs exported as UTF-8 CSV.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Chat logs could not be exported."); }
+    } catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
   async function toggleDislike(log: ChatLogRecord) {
     setBusy(true); setError("");
     try { const result = await gateway.setChatLogDislike(tenantId, log.chat_id); setRows((current) => current.map((item) => item.chat_id === log.chat_id ? { ...item, dislike: result.dislike } : item)); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Feedback could not be saved."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
   async function deleteAll() {
     if (!canManage || !window.confirm("Delete all chat logs for this project? This cannot be undone.")) return;
     setBusy(true); setError("");
     try { const result = await gateway.deleteChatLogs(tenantId, projectId); setRows([]); setNotice(`${result.deleted_count} chat logs deleted.`); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Chat logs could not be deleted."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
 

@@ -31,5 +31,5 @@ export function EChartsBlockView({ block }: { block: EChartsBlock }) {
 
   const checked = parseA2UIWithFallback({ answer_text: "", blocks: [{ type: "markdown", markdown: "" }, block] });
   if (!checked.valid || checked.data.blocks[1]?.type !== "echarts") return <div className="markdown-answer"><ReactMarkdown remarkPlugins={[remarkGfm]}>{block.fallback_markdown}</ReactMarkdown></div>;
-  return <figure className="a2ui-chart"><figcaption className="sr-only">Chart</figcaption><div aria-label="Answer chart" className="a2ui-chart-canvas" ref={hostRef} role="img" style={{ height: 320 }} /></figure>;
+  return <figure className="a2ui-chart"><figcaption className="sr-only">Chart</figcaption><div aria-label="Answer chart" className="a2ui-chart-canvas" ref={hostRef} role="img" /></figure>;
 }

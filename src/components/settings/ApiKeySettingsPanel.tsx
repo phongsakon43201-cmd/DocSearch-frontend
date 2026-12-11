@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, KeyRound, Plus, Shield, Trash2 } from "lucide-react";
-import type { ApiKeyRecord, ApiKeyScope, MemberRole } from "../../lib/apiClient";
+import { apiErrorMessage, type ApiKeyRecord, type ApiKeyScope, type MemberRole } from "../../lib/apiClient";
 import type { WorkspaceGateway } from "../../lib/authGateway";
 import { canManageTenantSettings } from "../../lib/permissions";
 
@@ -18,7 +18,7 @@ export function ApiKeySettingsPanel({ gateway, tenantId, role }: { gateway: Work
   const [busy, setBusy] = useState(false);
   const [tools, setTools] = useState<Record<string, unknown>[]>([]);
   const refresh = useCallback(async () => {
-    try { setKeys(await gateway.listApiKeys(tenantId)); } catch (cause) { setError(cause instanceof Error ? cause.message : "API keys could not be loaded."); }
+    try { setKeys(await gateway.listApiKeys(tenantId)); } catch (cause) { setError(apiErrorMessage(cause)); }
   }, [gateway, tenantId]);
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { void gateway.listMcpTools(tenantId).then((result) => setTools(result.tools)).catch(() => setTools([])); }, [gateway, tenantId]);
@@ -29,7 +29,7 @@ export function ApiKeySettingsPanel({ gateway, tenantId, role }: { gateway: Work
   async function createKey() {
     setBusy(true); setError("");
     try { const created = await gateway.createApiKey(tenantId, selectedScopes); setNewSecret(created.api_key ?? ""); if (created.api_key) gateway.setActiveApiKey(created.api_key); setNotice("Copy this key now. It is active for chat in this tab and is not saved across tabs or reloads."); await refresh(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "API key could not be created."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
   async function copyKey() {
@@ -40,13 +40,13 @@ export function ApiKeySettingsPanel({ gateway, tenantId, role }: { gateway: Work
   async function revoke(key: ApiKeyRecord) {
     setBusy(true); setError("");
     try { await gateway.revokeApiKey(tenantId, key.key_id); setNotice("API key revoked."); await refresh(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "API key could not be revoked."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
   async function remove(key: ApiKeyRecord) {
     setBusy(true); setError("");
     try { await gateway.deleteApiKey(tenantId, key.key_id); setNotice("API key deleted."); await refresh(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "API key could not be deleted."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
 

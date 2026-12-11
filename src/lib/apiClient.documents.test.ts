@@ -27,6 +27,17 @@ describe("document storage client", () => {
     expect(new Headers(init?.headers).get("X-Api-Key")).toBeNull();
   });
 
+  it("adds an optional project filter to the document listing", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ documents: [], storage_used_bytes: 0, storage_limit_bytes: 100 }), { status: 200 }));
+    const storage = createAuthStorage(sessionStorage);
+    storage.setToken("session-token");
+    const client = new DocSearchApiClient({ baseUrl: "http://localhost:8000", authStorage: storage, fetchImpl });
+
+    await client.listDocuments("t-1", { limit: 50, offset: 0, project_id: "p-2" });
+
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe("http://localhost:8000/v1/tenants/t-1/documents?limit=50&offset=0&project_id=p-2");
+  });
+
   it("sends project and role fields while keeping the multipart boundary browser-owned", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ action: "SKIP_REEMBED", file_id: "f-1" }), { status: 200 }));
     const storage = createAuthStorage(sessionStorage);

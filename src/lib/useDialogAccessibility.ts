@@ -9,10 +9,30 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
-export function useDialogAccessibility<T extends HTMLElement>(onClose: () => void) {
+export function trapDialogTabFocus(event: KeyboardEvent, dialog: HTMLElement): void {
+  if (event.key !== "Tab") return;
+  const elements = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  if (!elements.length) {
+    event.preventDefault();
+    dialog.focus();
+    return;
+  }
+  const currentIndex = elements.indexOf(document.activeElement as HTMLElement);
+  const step = event.shiftKey ? -1 : 1;
+  const nextIndex = currentIndex === -1
+    ? (event.shiftKey ? elements.length - 1 : 0)
+    : (currentIndex + step + elements.length) % elements.length;
+  event.preventDefault();
+  elements[nextIndex]?.focus();
+}
+
+export function useDialogAccessibility<T extends HTMLElement>(onClose: () => void, active = true) {
   const dialogRef = useRef<T>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
+    if (!active) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     const activeDialog = dialog;
@@ -23,25 +43,10 @@ export function useDialogAccessibility<T extends HTMLElement>(onClose: () => voi
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
-      if (event.key !== "Tab") return;
-      const elements = focusableElements();
-      if (!elements.length) {
-        event.preventDefault();
-        activeDialog.focus();
-        return;
-      }
-      const first = elements[0];
-      const last = elements[elements.length - 1];
-      if (event.shiftKey && (document.activeElement === first || !activeDialog.contains(document.activeElement))) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !activeDialog.contains(document.activeElement))) {
-        event.preventDefault();
-        first?.focus();
-      }
+      trapDialogTabFocus(event, activeDialog);
     }
 
     document.addEventListener("keydown", handleKeyDown);
@@ -49,7 +54,7 @@ export function useDialogAccessibility<T extends HTMLElement>(onClose: () => voi
       document.removeEventListener("keydown", handleKeyDown);
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [onClose]);
+  }, [active]);
 
   return dialogRef;
 }

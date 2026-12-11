@@ -1,8 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAuthStorage } from "./authStorage";
-import { DocSearchApiClient } from "./apiClient";
+import { apiErrorMessage, DocSearchApiClient, DocSearchApiError } from "./apiClient";
 
 describe("workspace client", () => {
+  it("maps backend auth, RBAC, and embedder errors into clear Thai messages", () => {
+    expect(apiErrorMessage(new DocSearchApiError(401, "INVALID_TOKEN"))).toContain("เซสชันหมดอายุ");
+    expect(apiErrorMessage(new DocSearchApiError(403, "TENANT_ROLE_FORBIDDEN"))).toContain("ไม่มีสิทธิ์");
+    expect(apiErrorMessage(new DocSearchApiError(503, "EMBEDDER_UNAVAILABLE"))).toContain("GPU embedder");
+  });
   it("loads projects with separate ownership groups using Bearer auth", async () => {
     const result = {
       projects: [],

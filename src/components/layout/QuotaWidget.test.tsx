@@ -49,6 +49,11 @@ describe("QuotaWidget", () => {
     expect(screen.queryByRole("button", { name: /upgrade/i })).not.toBeInTheDocument();
   });
 
+  it("prefers the live storage GB counters supplied by the release backend", () => {
+    render(<QuotaWidget quota={{ tenant_id: "tenant-6", plan_type: "cloud_saas", queries_used_monthly: 14, query_limit_monthly: 50, storage_used_bytes: 1, storage_limit_bytes: 1, storage_used_gb: 1.25, storage_limit_gb: 10 }} />);
+    expect(screen.getByText(/1\.25 GB\s*\/\s*10\.00 GB/i)).toBeInTheDocument();
+  });
+
   it("does not guess a plan when the backend omits plan metadata", () => {
     render(<QuotaWidget quota={{ tenant_id: "tenant-3", storage_used_bytes: 10, storage_limit_bytes: 100 }} />);
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { LoaderCircle, MailPlus, Shield, Trash2, UserRoundCog } from "lucide-react";
-import type { AssignableMemberRole, MemberRecord, MemberRole } from "../../lib/apiClient";
+import { apiErrorMessage, type AssignableMemberRole, type MemberRecord, type MemberRole } from "../../lib/apiClient";
 import type { WorkspaceGateway } from "../../lib/authGateway";
 import { canManageTenantSettings } from "../../lib/permissions";
 
@@ -17,7 +17,7 @@ export function MemberSettingsPanel({ gateway, tenantId, role }: { gateway: Work
   const canManage = canManageTenantSettings(role);
   const refresh = useCallback(async () => {
     setLoading(true);
-    try { setMembers((await gateway.listMembers(tenantId)).members); } catch (cause) { setError(cause instanceof Error ? cause.message : "Members could not be loaded."); }
+    try { setMembers((await gateway.listMembers(tenantId)).members); } catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setLoading(false); }
   }, [gateway, tenantId]);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -26,20 +26,20 @@ export function MemberSettingsPanel({ gateway, tenantId, role }: { gateway: Work
     event.preventDefault();
     setBusy(true); setError("");
     try { await gateway.inviteMember(tenantId, email.trim(), inviteRole); setEmail(""); setNotice("Member invited."); await refresh(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Member could not be invited."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
   async function changeRole(member: MemberRecord, nextRole: AssignableMemberRole) {
     setBusy(true); setError("");
     try { const updated = await gateway.updateMemberRole(tenantId, member.email, nextRole); setMembers((current) => current.map((item) => item.email === updated.email ? updated : item)); setNotice("Member role updated."); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Member role could not be changed."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
   async function remove(member: MemberRecord) {
     if (member.role === "owner" || !window.confirm(`Remove ${member.email} from this tenant?`)) return;
     setBusy(true); setError("");
     try { await gateway.removeMember(tenantId, member.email); setMembers((current) => current.filter((item) => item.email !== member.email)); setNotice("Member removed."); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Member could not be removed."); }
+    catch (cause) { setError(apiErrorMessage(cause)); }
     finally { setBusy(false); }
   }
 

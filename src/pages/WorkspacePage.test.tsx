@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AuthResponse, ProjectListResponse, ProjectRecord, QuotaResponse } from "../lib/apiClient";
@@ -76,6 +76,42 @@ describe("WorkspacePage", () => {
     expect(await screen.findByRole("button", { name: /^Operations Guide$/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add project" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /new project/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps references closed on mobile and opens a dismissible accessible overlay", async () => {
+    const user = userEvent.setup();
+    const originalMatchMedia = window.matchMedia;
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn(() => ({
+        matches: true,
+        media: "(max-width: 767px)",
+        addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => listeners.delete(listener),
+      })),
+    });
+    try {
+      render(<WorkspacePage gateway={createGateway()} isMock={false} onLogout={vi.fn()} user={{ user_id: "u-1", email: "owner@example.test" }} />);
+      const openButton = screen.getByRole("button", { name: "Open references" });
+      expect(openButton).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("dialog", { name: "References" })).not.toBeInTheDocument();
+      await user.click(openButton);
+      expect(await screen.findByRole("dialog", { name: "References" })).toHaveAttribute("open", "");
+      expect(screen.getByRole("button", { name: "Close references" })).toHaveFocus();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog", { name: "References" })).not.toBeInTheDocument();
+      expect(openButton).toHaveFocus();
+
+      await user.click(openButton);
+      const drawer = screen.getByRole("dialog", { name: "References" });
+      vi.spyOn(drawer, "getBoundingClientRect").mockReturnValue({ top: 56, left: 100, right: 400, bottom: 800, width: 300, height: 744, x: 100, y: 56, toJSON: () => ({}) } as DOMRect);
+      fireEvent.click(drawer, { clientX: 20, clientY: 200 });
+      expect(screen.queryByRole("dialog", { name: "References" })).not.toBeInTheDocument();
+    } finally {
+      if (originalMatchMedia) Object.defineProperty(window, "matchMedia", { configurable: true, value: originalMatchMedia });
+      else delete (window as Omit<Window, "matchMedia"> & { matchMedia?: typeof window.matchMedia }).matchMedia;
+    }
   });
 
   it("creates a project and selects it in the workspace", async () => {

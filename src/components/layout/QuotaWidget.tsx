@@ -13,6 +13,11 @@ function formatGb(bytes?: number): string {
   return `${(bytes / GIB).toFixed(2)} GB`;
 }
 
+function formatQuotaGb(gb: number | undefined, bytes: number | undefined): string {
+  if (gb !== undefined && Number.isFinite(gb)) return `${gb.toFixed(2)} GB`;
+  return formatGb(bytes);
+}
+
 function formatCount(value?: number): string {
   if (value === undefined || !Number.isFinite(value)) return "—";
   return new Intl.NumberFormat("en-US").format(value);
@@ -67,9 +72,7 @@ export function QuotaWidget({ quota, onUpgrade }: QuotaWidgetProps) {
             )}
           </div>
           {isCloud && quota?.query_limit_monthly != null && quota.query_limit_monthly > 0 ? (
-            <div aria-label="Monthly query usage" aria-valuemax={100} aria-valuemin={0} aria-valuenow={percent(quota.queries_used_monthly, quota.query_limit_monthly)} className="quota-track" role="progressbar">
-              <span className="quota-fill" style={{ width: `${percent(quota.queries_used_monthly, quota.query_limit_monthly)}%` }} />
-            </div>
+            <progress aria-label="Monthly query usage" className="quota-track quota-fill" max={100} value={percent(quota.queries_used_monthly, quota.query_limit_monthly)} />
           ) : null}
         </div>
 
@@ -77,13 +80,11 @@ export function QuotaWidget({ quota, onUpgrade }: QuotaWidgetProps) {
           <div className="mb-1.5 flex items-center justify-between gap-3">
             <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600"><Database size={13} />Storage</span>
             <span className="tabular-nums text-[11px] font-semibold text-slate-800">
-              {formatGb(storageUsed)} / {storageLimit === undefined || storageLimit === 0 ? "Limit unavailable" : formatGb(storageLimit)}
+              {formatQuotaGb(quota?.storage_used_gb, storageUsed)} / {(quota?.storage_limit_gb ?? storageLimit) === undefined || (quota?.storage_limit_gb ?? storageLimit) === 0 ? "Limit unavailable" : formatQuotaGb(quota?.storage_limit_gb, storageLimit)}
             </span>
           </div>
-          {storageLimit !== undefined && storageLimit > 0 ? (
-            <div aria-label="Storage usage" aria-valuemax={100} aria-valuemin={0} aria-valuenow={percent(storageUsed, storageLimit)} className="quota-track" role="progressbar">
-              <span className="quota-fill quota-fill-teal" style={{ width: `${percent(storageUsed, storageLimit)}%` }} />
-            </div>
+          {(quota?.storage_limit_gb ?? storageLimit ?? 0) > 0 ? (
+            <progress aria-label="Storage usage" className="quota-track quota-fill-teal" max={100} value={percent(quota?.storage_used_gb !== undefined ? quota.storage_used_gb * GIB : storageUsed, quota?.storage_limit_gb !== undefined ? quota.storage_limit_gb * GIB : storageLimit)} />
           ) : null}
         </div>
       </div>

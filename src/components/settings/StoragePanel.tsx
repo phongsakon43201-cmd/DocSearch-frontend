@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, FilePlus2, FileText, LoaderCircle, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 import type { DocumentListResponse, MemberRole } from "../../lib/apiClient";
-import { validateUploadFile } from "../../lib/apiClient";
+import { apiErrorMessage, validateUploadFile } from "../../lib/apiClient";
 import type { WorkspaceGateway } from "../../lib/authGateway";
+import { ConfirmDialog } from "../layout/ConfirmDialog";
 
 interface StoragePanelProps {
   gateway: WorkspaceGateway;
@@ -34,6 +35,8 @@ export function StoragePanel({ gateway, tenantId, projectId, role }: StoragePane
   const [data, setData] = useState<DocumentListResponse | null>(null);
   const [busyFile, setBusyFile] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
+  const [confirmingDocumentId, setConfirmingDocumentId] = useState<string>();
+  const deleteTriggerRef = useRef<HTMLElement | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [dragActive, setDragActive] = useState(false);
@@ -43,12 +46,12 @@ export function StoragePanel({ gateway, tenantId, projectId, role }: StoragePane
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const result = await gateway.listDocuments(tenantId, { limit: pageSize, offset });
+      const result = await gateway.listDocuments(tenantId, { limit: pageSize, offset, project_id: projectId });
       setData(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Documents could not be loaded.");
+      setError(apiErrorMessage(cause));
     }
-  }, [gateway, tenantId, offset]);
+  }, [gateway, tenantId, offset, projectId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -73,7 +76,7 @@ export function StoragePanel({ gateway, tenantId, projectId, role }: StoragePane
           ? `${file.name} already has the same SHA-256 content. The backend skipped re-embedding.`
           : `${file.name} was uploaded successfully.`);
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : `${file.name} could not be uploaded.`);
+        setError(apiErrorMessage(cause));
       } finally {
         setBusyFile(undefined);
         await refresh();
@@ -87,8 +90,6 @@ export function StoragePanel({ gateway, tenantId, projectId, role }: StoragePane
   }
 
   async function removeDocument(fileId: string) {
-    const document = data?.documents.find((item) => item.file_id === fileId);
-    if (!window.confirm(`Delete ${document?.filename ?? "this document"} from tenant storage? The file may be used by other projects.`)) return;
     setDeletingId(fileId);
     setError("");
     setMessage("");
@@ -99,7 +100,7 @@ export function StoragePanel({ gateway, tenantId, projectId, role }: StoragePane
       const quota = await gateway.getQuota(tenantId);
       setData((current) => current ? { ...current, storage_used_bytes: quota.storage_used_bytes, storage_limit_bytes: quota.storage_limit_bytes } : current);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The document could not be deleted.");
+      setError(apiErrorMessage(cause));
     } finally {
       setDeletingId(undefined);
     }
@@ -150,7 +151,7 @@ export function StoragePanel({ gateway, tenantId, projectId, role }: StoragePane
               <td className="tabular-nums">v{document.file_version}</td>
               <td><div className="role-chip-list">{document.allowed_roles.map((item) => <span className="role-chip" key={item}>{item}</span>)}</div></td>
               <td>{formatDate(document.updated_at)}</td>
-              <td>{canWrite ? <button aria-label={`Delete ${document.filename}`} className="icon-button storage-delete" disabled={deletingId === document.file_id} onClick={() => void removeDocument(document.file_id)} type="button">{deletingId === document.file_id ? <LoaderCircle className="animate-spin" size={14} /> : <Trash2 size={14} />}</button> : null}</td>
+              <td>{canWrite ? <button aria-label={`Delete ${document.filename}`} className="icon-button storage-delete" disabled={deletingId === document.file_id} onClick={(event) => { deleteTriggerRef.current = event.currentTarget; setConfirmingDocumentId(document.file_id); }} type="button">{deletingId === document.file_id ? <LoaderCircle className="animate-spin" size={14} /> : <Trash2 size={14} />}</button> : null}</td>
             </tr>)}
             {data && data.documents.length === 0 ? <tr><td className="storage-empty" colSpan={6}><FilePlus2 size={17} />No documents uploaded yet.</td></tr> : null}
             {!data && !error ? <tr><td className="storage-empty" colSpan={6}><LoaderCircle className="animate-spin" size={16} />Loading documents…</td></tr> : null}
@@ -158,6 +159,14 @@ export function StoragePanel({ gateway, tenantId, projectId, role }: StoragePane
         </table>
       </div>
       <div className="storage-pagination"><span className="tabular-nums">Showing {offset + 1}–{offset + (data?.documents.length ?? 0)}{(data?.documents.length ?? 0) === pageSize ? "+" : ""}</span><div><button className="secondary-button" disabled={offset === 0} onClick={() => setOffset((current) => Math.max(0, current - pageSize))} type="button">Previous</button><button className="secondary-button" disabled={(data?.documents.length ?? 0) < pageSize} onClick={() => setOffset((current) => current + pageSize)} type="button">Next</button></div></div>
+      {confirmingDocumentId ? <ConfirmDialog
+        confirmLabel="Delete document"
+        message="This removes the document from tenant storage. Other projects may also use this file."
+        returnFocusElement={deleteTriggerRef.current}
+        onCancel={() => setConfirmingDocumentId(undefined)}
+        onConfirm={() => { const id = confirmingDocumentId; setConfirmingDocumentId(undefined); void removeDocument(id); }}
+        title={`Delete ${data?.documents.find((item) => item.file_id === confirmingDocumentId)?.filename ?? "this document"}?`}
+      /> : null}
     </section>
   );
 }

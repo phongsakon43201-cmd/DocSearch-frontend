@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ArrowUp, Bot, CircleStop, FileSearch, LoaderCircle, ShieldCheck, UserRound } from "lucide-react";
-import { DocSearchApiError, type ProjectSettings, type QueryApiResponse, type QueryRequestPayload } from "../../lib/apiClient";
+import { apiErrorMessage, DocSearchApiError, type ProjectSettings, type QueryApiResponse, type QueryRequestPayload } from "../../lib/apiClient";
 import type { ReferenceItem } from "../../lib/a2uiSchema";
 import type { WorkspaceGateway } from "../../lib/authGateway";
 import { isAbstainedAnswer, parseA2UIWithFallback } from "../../lib/a2uiSchema";
@@ -20,6 +20,7 @@ interface ChatPanelProps {
   projectName: string;
   userId: string;
   userRole: string;
+  isMock?: boolean;
   onReferences: (references: ReferenceItem[]) => void;
   settings?: ProjectSettings;
 }
@@ -30,7 +31,7 @@ function formatScore(score?: number): string | undefined {
   return `${percent.toFixed(1)}%`;
 }
 
-export function ChatPanel({ gateway, tenantId, projectId, projectName, userId, userRole, onReferences, settings }: ChatPanelProps) {
+export function ChatPanel({ gateway, tenantId, projectId, projectName, userId, userRole, isMock = false, onReferences, settings }: ChatPanelProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,9 +39,9 @@ export function ChatPanel({ gateway, tenantId, projectId, projectName, userId, u
   const [sessionId] = useState(() => globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}`);
   const abortRef = useRef<AbortController | undefined>(undefined);
 
-  async function sendQuestion(event?: React.FormEvent) {
+  async function sendQuestion(event?: React.FormEvent, examplePrompt?: string) {
     event?.preventDefault();
-    const prompt = question.trim();
+    const prompt = examplePrompt ?? question.trim();
     if (!prompt || busy) return;
     if (!gateway.hasActiveApiKey()) {
       setError("Add an active API key in Project Settings before asking a question.");
@@ -84,7 +85,7 @@ export function ChatPanel({ gateway, tenantId, projectId, projectName, userId, u
       } else {
         const code = cause instanceof Error ? cause.message : "The search could not be completed.";
         const retryAfter = cause instanceof DocSearchApiError ? cause.rateLimit?.retryAfter : undefined;
-        setError(code.includes("QUERY_QUOTA_EXCEEDED") ? "Query quota reached. Review the quota panel or contact your administrator." : code.includes("RATE_LIMIT_EXCEEDED") ? `Too many requests. Please wait${retryAfter ? ` ${retryAfter} seconds` : ""}, then try again.` : code);
+        setError(code.includes("QUERY_QUOTA_EXCEEDED") ? "Query quota reached. Review the quota panel or contact your administrator." : code.includes("RATE_LIMIT_EXCEEDED") ? `Too many requests. Please wait${retryAfter ? ` ${retryAfter} seconds` : ""}, then try again.` : cause instanceof DocSearchApiError && [401, 403, 503].includes(cause.status) ? apiErrorMessage(cause) : code);
       }
     } finally {
       abortRef.current = undefined;
@@ -94,7 +95,7 @@ export function ChatPanel({ gateway, tenantId, projectId, projectName, userId, u
 
   return <section aria-label={`Chat about ${projectName}`} className="chat-panel">
     <div aria-live="polite" aria-relevant="additions" className="chat-message-list">
-      {messages.length === 0 ? <div className="chat-welcome"><span><Bot size={20} /></span><p className="settings-eyebrow">Project knowledge assistant</p><h2>What would you like to find?</h2><p>Ask a question about the documents available in {projectName}.</p></div> : messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}>
+      {messages.length === 0 ? <div className="chat-welcome"><span><Bot size={20} /></span><p className="settings-eyebrow">Project knowledge assistant</p><h2>What would you like to find?</h2><p>Ask a question about the documents available in {projectName}.</p>{isMock ? <button className="secondary-button mt-2" onClick={() => void sendQuestion(undefined, "ตัวอย่าง: แสดงขั้นตอนและสถิติการให้บริการ")} type="button">Show an example answer</button> : null}</div> : messages.map((message) => <article className={`chat-message ${message.role}`} key={message.id}>
         <span className="chat-avatar">{message.role === "assistant" ? <Bot size={15} /> : <UserRound size={15} />}</span>
         <div className="chat-message-body">
           {message.role === "user" ? <p className="chat-user-question">{message.content}</p> : message.response?.abstained ? (

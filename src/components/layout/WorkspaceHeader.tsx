@@ -53,7 +53,7 @@ export function WorkspaceHeader({
         {canCreateProject ? <button className="topbar-action hidden sm:inline-flex" onClick={onCreateProject} type="button"><Plus size={15} />New project</button> : null}
         <button aria-label="Open storage" className="icon-button" onClick={onOpenStorage} type="button"><Files size={16} /></button>
         <button aria-label="Project settings" className="icon-button" onClick={onOpenSettings} type="button"><Settings2 size={16} /></button>
-        <button aria-label="Open references" aria-expanded={referencesOpen} className="mobile-nav-button" onClick={onToggleReferences} type="button"><Search size={17} /></button>
+        <button aria-label="Open references" aria-expanded={referencesOpen} className="mobile-nav-button" id="open-references-button" onClick={onToggleReferences} type="button"><Search size={17} /></button>
         {isMock ? <span className="hidden rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-semibold text-amber-900 md:inline">Mock data</span> : null}
         <span className="hidden max-w-40 truncate text-xs text-slate-500 lg:inline">{user.email}</span>
         <button aria-label="Log out" className="icon-button" onClick={onLogout} type="button"><LogOut size={16} /></button>

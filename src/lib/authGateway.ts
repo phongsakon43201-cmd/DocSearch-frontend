@@ -26,6 +26,7 @@ import {
   type UploadDocumentResponse,
 } from "./apiClient";
 import { createAuthStorage, type AuthStorage } from "./authStorage";
+import { parseA2UIWithFallback } from "./a2uiSchema";
 
 export interface AuthGateway {
   signup(payload: AuthCredentials & { tenant_id?: string }): Promise<AuthResponse>;
@@ -71,6 +72,40 @@ export interface AuthRuntime {
   isMock: boolean;
 }
 
+export function createMockQueryResponse(question: string): QueryApiResponse {
+  const abstained = /unknown|not found|ไม่พบ/i.test(question);
+  if (abstained) {
+    const answer = "ไม่พบข้อมูลในเอกสาร";
+    const raw = { answer, answer_text: answer, abstained: true, threshold: 0.3, top_score: 0.02, a2ui_blocks: [], sources: [] };
+    const parsed = parseA2UIWithFallback(raw);
+    return { answer, answer_text: answer, abstained: true, threshold: 0.3, top_score: 0.02, parsedA2UI: { ...parsed, data: { ...parsed.data, blocks: [] } }, raw, references: [] };
+  }
+
+  if (!/example|sample|demo|visual|ตัวอย่าง/i.test(question)) {
+    const answer = "I found sample guidance in the project documents.";
+    const raw = {
+      answer, answer_text: answer, abstained: false, threshold: 0.3, top_score: 0.87,
+      a2ui_blocks: [{ type: "markdown", markdown: answer }],
+      sources: [{ doc_id: "mock-operations-guide", source: "Operations Guide.md", file_path: "Operations Guide.md", page_number: 2, chunk_text: "Mock citation for local interface testing.", score: 0.87 }],
+    };
+    return { answer, answer_text: answer, abstained: false, threshold: 0.3, top_score: 0.87, parsedA2UI: parseA2UIWithFallback(raw), raw, references: raw.sources };
+  }
+
+  const answer = "ตัวอย่างผลลัพธ์จากเอกสารสำหรับตรวจสอบการแสดงผลทั้ง 5 แบบใน Mock Mode";
+  const raw = {
+    answer, answer_text: answer, abstained: false, threshold: 0.3, top_score: 0.92,
+    a2ui_blocks: [
+      { type: "markdown", markdown: answer },
+      { type: "table", columns: ["ขั้นตอน", "ผู้รับผิดชอบ", "สถานะ"], rows: [["รับคำขอ", "ทีมบริการ", "ครบถ้วน"], ["ตรวจเอกสาร", "เจ้าหน้าที่", "กำลังดำเนินการ"]] },
+      { type: "card", title: "คู่มือบริการ", fields: [{ label: "ฉบับ", value: "2026.12" }, { label: "หน่วยงาน", value: "ทีมบริการลูกค้า" }], fallback_markdown: "คู่มือบริการ · ฉบับ 2026.12" },
+      { type: "echarts", option: { title: { text: "จำนวนคำขอรายเดือน" }, tooltip: { trigger: "axis" }, xAxis: { type: "category", data: ["ต.ค.", "พ.ย.", "ธ.ค."] }, yAxis: { type: "value" }, series: [{ type: "bar", data: [12, 18, 15] }] }, fallback_markdown: "จำนวนคำขอ: ต.ค. 12, พ.ย. 18, ธ.ค. 15" },
+      { type: "diagram", kind: "flow", nodes: [{ id: "request", label: "รับคำขอ" }, { id: "review", label: "ตรวจสอบ" }, { id: "done", label: "แจ้งผล" }], edges: [{ from: "request", to: "review", label: "ส่งต่อ" }, { from: "review", to: "done", label: "ยืนยัน" }], fallback_markdown: "รับคำขอ → ตรวจสอบ → แจ้งผล" },
+    ],
+    sources: [{ doc_id: "mock-service-guide", source: "คู่มือการให้บริการ.md", file_path: "คู่มือการให้บริการ.md", page_number: 4, chunk_text: "ตัวอย่างแหล่งอ้างอิงสำหรับตรวจ Reference Card แบบออฟไลน์", score: 0.92 }],
+  };
+  return { answer, answer_text: answer, abstained: false, threshold: 0.3, top_score: 0.92, parsedA2UI: parseA2UIWithFallback(raw), raw, references: raw.sources };
+}
+
 class MockAuthGateway implements WorkspaceGateway {
   private readonly storage: AuthStorage;
   private projects: ProjectRecord[] = [
@@ -86,8 +121,8 @@ class MockAuthGateway implements WorkspaceGateway {
   private activeApiKey = "dg_live_mock-session";
   private documents: DocumentListResponse = {
     documents: [
-      { file_id: "guide-employee-handbook", filename: "employee-handbook.md", size_bytes: 184320, file_version: 1, content_hash: "mock-hash-1", allowed_roles: ["employee"], updated_at: "2026-11-20T09:00:00Z" },
-      { file_id: "guide-support", filename: "support-playbook.pdf", size_bytes: 2097152, file_version: 2, content_hash: "mock-hash-2", allowed_roles: ["manager", "employee"], updated_at: "2026-11-18T07:30:00Z" },
+      { file_id: "guide-employee-handbook", project_id: "project-ops", filename: "employee-handbook.md", size_bytes: 184320, file_version: 1, content_hash: "mock-hash-1", allowed_roles: ["employee"], updated_at: "2026-11-20T09:00:00Z" },
+      { file_id: "guide-support", project_id: "project-compliance", filename: "support-playbook.pdf", size_bytes: 2097152, file_version: 2, content_hash: "mock-hash-2", allowed_roles: ["manager", "employee"], updated_at: "2026-11-18T07:30:00Z" },
     ],
     storage_used_bytes: 2_684_354_560,
     storage_limit_bytes: 53_687_091_200,
@@ -125,6 +160,8 @@ class MockAuthGateway implements WorkspaceGateway {
       query_limit_monthly: 1_000,
       storage_used_bytes: 2_684_354_560,
       storage_limit_bytes: 53_687_091_200,
+      storage_used_gb: 2.5,
+      storage_limit_gb: 50,
       transactions: [],
       versions: [],
     };
@@ -163,9 +200,10 @@ class MockAuthGateway implements WorkspaceGateway {
   }
 
   async listDocuments(_tenantId: string, params: ListDocumentsParams = {}): Promise<DocumentListResponse> {
+    const filtered = params.project_id ? this.documents.documents.filter((document) => document.project_id === params.project_id) : this.documents.documents;
     const start = params.offset ?? 0;
     const end = start + (params.limit ?? 50);
-    return { ...this.documents, documents: this.documents.documents.slice(start, end) };
+    return { ...this.documents, documents: filtered.slice(start, end) };
   }
 
   async uploadDocument(tenantId: string, fileId: string, file: File, _signal?: AbortSignal, options: UploadDocumentOptions = {}): Promise<{ status: number; result: UploadDocumentResponse }> {
@@ -174,7 +212,7 @@ class MockAuthGateway implements WorkspaceGateway {
     if (!previous) {
       this.documents = {
         ...this.documents,
-        documents: [{ file_id: fileId, filename: file.name, size_bytes: file.size, file_version: 1, content_hash: "mock-content-hash", allowed_roles: options.allowed_roles ?? ["employee"], updated_at: new Date().toISOString() }, ...this.documents.documents],
+        documents: [{ file_id: fileId, project_id: options.project_id, filename: file.name, size_bytes: file.size, file_version: 1, content_hash: "mock-content-hash", allowed_roles: options.allowed_roles ?? ["employee"], updated_at: new Date().toISOString() }, ...this.documents.documents],
         storage_used_bytes: this.documents.storage_used_bytes + file.size,
       };
     }
@@ -194,10 +232,7 @@ class MockAuthGateway implements WorkspaceGateway {
 
   async query(payload: QueryRequestPayload, signal?: AbortSignal): Promise<QueryApiResponse> {
     if (signal?.aborted) throw new DOMException("The request was aborted.", "AbortError");
-    const abstained = /unknown|not found|ไม่พบ/i.test(payload.question);
-    const answer = abstained ? "ไม่พบในเอกสาร" : "I found guidance in the project documents. This response is sample content from the local mock adapter.";
-    const parsedA2UI = { valid: true, fallbackUsed: false, data: { answer_text: answer, blocks: [] } };
-    return { answer, answer_text: answer, abstained, parsedA2UI, raw: { answer, abstained, sources: [] }, references: [], rateLimit: undefined };
+    return createMockQueryResponse(payload.question);
   }
 
   async listMembers(): Promise<MemberListResponse> { return { members: [...this.members] }; }

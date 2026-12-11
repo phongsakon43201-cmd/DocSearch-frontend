@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileSearch, FolderOpen, LoaderCircle, LockKeyhole, MessageSquareText, PanelLeftClose, PanelRight } from "lucide-react";
-import type { AuthUser, MemberRole, ProjectListResponse, ProjectMutation, ProjectRecord, ProjectSettings, QuotaResponse } from "../lib/apiClient";
+import { apiErrorMessage, type AuthUser, type MemberRole, type ProjectListResponse, type ProjectMutation, type ProjectRecord, type ProjectSettings, type QuotaResponse } from "../lib/apiClient";
 import type { ReferenceItem } from "../lib/a2uiSchema";
 import type { WorkspaceGateway } from "../lib/authGateway";
 import { canManageTenantSettings } from "../lib/permissions";
@@ -33,7 +33,8 @@ export function WorkspacePage({ user, gateway, isMock, onLogout }: WorkspacePage
   const [editingProject, setEditingProject] = useState<ProjectRecord>();
   const [deletingProject, setDeletingProject] = useState<ProjectRecord>();
   const [projectNavOpen, setProjectNavOpen] = useState(false);
-  const [referencesOpen, setReferencesOpen] = useState(true);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 767px)").matches === true);
+  const [referencesOpen, setReferencesOpen] = useState(() => typeof window === "undefined" || window.matchMedia?.("(max-width: 767px)").matches !== true);
   const [activeSection, setActiveSection] = useState<"workspace" | "storage" | "settings">("workspace");
   const [references, setReferences] = useState<ReferenceItem[]>([]);
   const [querySettings, setQuerySettings] = useState<ProjectSettings>();
@@ -71,7 +72,7 @@ export function WorkspacePage({ user, gateway, isMock, onLogout }: WorkspacePage
         return nextProjects.your_projects[0]?.project_id ?? nextProjects.shared_projects[0]?.project_id;
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Workspace data could not be loaded.");
+      setError(apiErrorMessage(cause));
     } finally {
       setLoading(false);
     }
@@ -80,6 +81,19 @@ export function WorkspacePage({ user, gateway, isMock, onLogout }: WorkspacePage
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const media = window.matchMedia("(max-width: 767px)");
+    const updateViewport = (event: MediaQueryListEvent) => {
+      setIsMobileViewport(event.matches);
+      setReferencesOpen(!event.matches);
+    };
+    setIsMobileViewport(media.matches);
+    setReferencesOpen(!media.matches);
+    media.addEventListener("change", updateViewport);
+    return () => media.removeEventListener("change", updateViewport);
+  }, []);
 
   useEffect(() => {
     if (!tenantId || !selectedProjectId) { setQuerySettings(undefined); return; }
@@ -118,7 +132,7 @@ export function WorkspacePage({ user, gateway, isMock, onLogout }: WorkspacePage
       setEditingProject(undefined);
       setNotice("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Project could not be saved.");
+      setError(apiErrorMessage(cause));
       throw cause;
     }
   }
@@ -131,7 +145,7 @@ export function WorkspacePage({ user, gateway, isMock, onLogout }: WorkspacePage
       setDeletingProject(undefined);
       await loadWorkspace();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Project could not be deleted.");
+      setError(apiErrorMessage(cause));
       setDeletingProject(undefined);
     }
   }
@@ -205,7 +219,7 @@ export function WorkspacePage({ user, gateway, isMock, onLogout }: WorkspacePage
                 <p>Ask a workspace Owner to invite this account before opening project knowledge.</p>
               </div>
             ) : selectedProject ? (
-              <ChatPanel gateway={gateway} onReferences={setReferences} projectId={selectedProject.project_id} projectName={selectedProject.name} settings={querySettings} tenantId={tenantId} userId={user.user_id} userRole={role ?? "viewer"} />
+              <ChatPanel gateway={gateway} isMock={isMock} onReferences={setReferences} projectId={selectedProject.project_id} projectName={selectedProject.name} settings={querySettings} tenantId={tenantId} userId={user.user_id} userRole={role ?? "viewer"} />
             ) : (
               <div className="workspace-empty-state">
                 <span className="empty-icon"><FolderOpen size={20} /></span>
@@ -217,7 +231,7 @@ export function WorkspacePage({ user, gateway, isMock, onLogout }: WorkspacePage
           </div>}
         </main>
 
-        <ReferenceSidebar onClose={() => setReferencesOpen(false)} references={references} />
+        <ReferenceSidebar mobile={isMobileViewport} onClose={() => setReferencesOpen(false)} open={referencesOpen} references={references} />
         {projectNavOpen ? <div className="mobile-close-projects"><button aria-label="Close project navigation" className="icon-button" onClick={() => setProjectNavOpen(false)} type="button"><PanelLeftClose size={16} /></button></div> : null}
       </div>
 

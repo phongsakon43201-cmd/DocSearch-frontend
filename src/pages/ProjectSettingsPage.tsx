@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, LoaderCircle, Users, Database, Download, KeyRound, MessageSquareText, SlidersHorizontal } from "lucide-react";
-import type { MemberRole, ProjectSettings, ProjectSettingsPatch } from "../lib/apiClient";
+import { apiErrorMessage, type MemberRole, type ProjectSettings, type ProjectSettingsPatch } from "../lib/apiClient";
 import type { WorkspaceGateway } from "../lib/authGateway";
 import { ApiKeySettingsPanel } from "../components/settings/ApiKeySettingsPanel";
 import { ExportSettingsPanel } from "../components/settings/ExportSettingsPanel";
@@ -43,7 +43,7 @@ export function ProjectSettingsPage({ gateway, tenantId, projectId, projectName,
       const result = await gateway.getProjectSettings(tenantId, projectId);
       if (isActive()) setSettings({ ...result, threshold: typeof result.threshold === "number" ? result.threshold : 0.3 });
     } catch (cause) {
-      if (isActive()) setError(cause instanceof Error ? cause.message : "Project settings could not be loaded.");
+      if (isActive()) setError(apiErrorMessage(cause));
     } finally { if (isActive()) setLoadingSettings(false); }
   }, [gateway, tenantId, projectId]);
 
@@ -57,7 +57,7 @@ export function ProjectSettingsPage({ gateway, tenantId, projectId, projectName,
   async function saveSettings(patch: ProjectSettingsPatch) {
     setSaving(true); setError("");
     try { const updated = await gateway.patchProjectSettings(tenantId, projectId, patch); setSettings(updated); onSettingsChanged?.(updated); }
-    catch (cause) { const message = cause instanceof Error ? cause.message : "Project settings could not be saved."; setError(message); throw cause; }
+    catch (cause) { const message = apiErrorMessage(cause); setError(message); throw cause; }
     finally { setSaving(false); }
   }
 
